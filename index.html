@@ -96,6 +96,24 @@ th[data-tip] { text-decoration: underline dotted var(--muted); text-underline-of
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 .src { margin: 6px 0 0; font-size: 14px; color: var(--muted, inherit); }
 .src a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.mapctl { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 13px; color: var(--ink-2); align-items: center; }
+.mapctl label { display: flex; gap: 6px; align-items: center; }
+.mapctl select { width: auto; padding: 4px 6px; font-size: 13px; }
+.tgrid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 3px; max-width: 660px; }
+.tile { aspect-ratio: 1; border-radius: 4px; display: grid; place-content: center; text-align: center; line-height: 1.1;
+  font: 500 11px var(--f-mono); cursor: pointer; border: 1px solid transparent; }
+.tile span { font-size: 9.5px; opacity: .85; }
+.tile.sel { border-color: var(--ink); }
+.tile.none { background: transparent; border: 1px dashed var(--axis); color: var(--muted); cursor: default; }
+.tkey { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--ink-2); }
+.tkey span { display: flex; gap: 6px; align-items: center; }
+.tkey b { width: 14px; height: 14px; border-radius: 3px; display: inline-block; }
+.findings { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); font-size: 13px; color: var(--ink-2); }
+.findings p { margin: 0; background: var(--bg); border-radius: 8px; padding: 10px 12px; }
+.howto { font-size: 13.5px; color: var(--ink-2); display: grid; gap: 8px; max-width: 80ch; }
+.howto ol { margin: 0; padding-left: 1.3em; display: grid; gap: 6px; }
+.howto p { margin: 0; }
+@media (max-width: 480px) { .tile span { display: none; } }
 </style>
 
 <div class="wrap">
@@ -172,6 +190,40 @@ th[data-tip] { text-decoration: underline dotted var(--muted); text-underline-of
         <div class="chart" id="c3"></div>
       </figure>
 
+      <figure>
+        <figcaption><b>Where would it pay? State by state, at each state's Medicaid price</b><span>Post hoc, from the paper's state analysis (tuned logistic regression). Women with government insurance are priced at their state's Medicaid payment; for other women choose a price scenario. For each state, the map shows which policy pays for itself with its whole 95% interval above $0, compared with doing nothing. The model's running cost is not included, which favors the model. All states share the same 2,633 test participants with different weights, so neighboring tiles are not independent findings.</span></figcaption>
+        <div class="mapctl">
+          <label>Contact <select id="mCt"><option value="home">Home visit</option><option value="phone">Physician phone call</option></select></label>
+          <label>Readmissions prevented <select id="mEff"><option value="0.1">10%</option><option value="0.2" selected>20% (base case)</option><option value="0.5">50% (optimistic)</option></select></label>
+          <label>Women with other insurance <select id="mSc"><option value="same">Medicaid prices</option><option value="billed">Commercial prices</option><option value="programme">Salaried outreach program</option></select></label>
+        </div>
+        <div class="tkey" id="keyV"></div>
+        <div class="tgrid" id="mapV" role="group" aria-label="State tile map of which policy pays"></div>
+        <small style="color:var(--muted);font-size:12px">Hover or focus a tile for details; click to load that state into the charts above. Dashed: not shown (fewer than 11 effective readmissions) or no data.</small>
+      </figure>
+
+      <figure>
+        <figcaption><b>Transported to each state's population of first births: how well does the model rank risk?</b><span>Post hoc. ROC-AUC of the tuned logistic regression when the test set is reweighted to resemble each state's first births (0.5 = chance). Darker = better discrimination.</span></figcaption>
+        <div class="findings" id="findA"></div>
+        <div class="tkey" id="keyA"></div>
+        <div class="tgrid" id="mapA" role="group" aria-label="State tile map of transported ROC-AUC"></div>
+      </figure>
+
+      <figure>
+        <figcaption><b>How the state estimates were made</b><span>nuMoM2b recruited first-time mothers at eight US academic centers and does not record a state. The state views are built in six steps.</span></figcaption>
+        <div class="howto">
+          <ol>
+            <li><b>Who gives birth in each state.</b> From CDC WONDER natality data we counted singleton first live births in 2022&ndash;2024 by the mother's state of residence, broken down by five characteristics that both the US birth certificate and the nuMoM2b study forms record: race and ethnicity (5 groups), payer at delivery (Medicaid or other), education (6 groups), pre-pregnancy BMI category (5 groups) and age group (4 groups). Smoking was left out because the two sources define it differently.</li>
+            <li><b>Insurance is the link between the two data sets.</b> nuMoM2b records whether a participant's care was paid by government insurance (variable <code>Ins_Govt</code>). We treated <code>Ins_Govt</code> = yes as the counterpart of &ldquo;Medicaid&rdquo; on the birth certificate. The variable does two jobs. It is one of the five characteristics matched to each state, and it decides which price applies to each woman: her state's Medicaid payment if she was government-insured, otherwise the selected scenario for other insurance.</li>
+            <li><b>Reweighting the test set to each state.</b> Each test participant receives a weight so that the weighted test set matches the state on all five characteristics at once (raking, or iterative proportional fitting). Outcomes and model predictions are those observed in nuMoM2b; only their weights change. This assumes that a woman with given characteristics has the same readmission risk in every state as at the nuMoM2b centers. It captures differences in who gives birth, not in how care is delivered.</li>
+            <li><b>Prices.</b> Medicaid payment per claim line in 2022&ndash;2023 from the T-MSIS Medicaid Provider Spending data (HHS Open Data), with each billing provider assigned to a state through the NPPES registry: home visit for an established patient (CPT 99347&ndash;99350) and physician telephone call (99441&ndash;99443). States with fewer than 1,000 claim lines use the national mean. Commercial prices scale the readmission cost by 2.55 and the contact cost by 2.85 (RAND hospital price study; KFF Medicaid-to-Medicare fee index). The salaried-program scenario scales only the readmission cost.</li>
+            <li><b>Judging each state.</b> A contact is worth effectiveness &times; readmission cost ($8,100 at Medicaid prices). The model contacts every woman whose recalibrated risk exceeds her contact cost divided by that worth. The comparison is the better of contacting everyone or no one, chosen separately for government-insured and other women. A policy &ldquo;pays&rdquo; when the lower end of its 95% bootstrap interval is above $0; the reweighting is redone in each of 300 resamples.</li>
+            <li><b>What is published.</b> To respect the NICHD data use agreement, this page holds no participant-level data and no per-state groups of patients, because 51 reweightings of the same people could be compared to uncover small groups. It shows only state-level summaries: reweighted readmission rate, AUC with its interval, effective sample size, prices and the categorical verdicts above. West Virginia is not shown (fewer than 11 effective readmissions).</li>
+          </ol>
+          <p>Details are in the Methods of the paper and in the analysis code (<code>src/state_reweighted_economics.py</code>, <code>src/medicaid_contact_costs.py</code>).</p>
+        </div>
+      </figure>
+
       <details>
         <summary>Table: all states at the current settings</summary>
         <div class="tbl"><table id="stbl"></table></div>
@@ -185,7 +237,7 @@ th[data-tip] { text-decoration: underline dotted var(--muted); text-underline-of
       <div class="notes">
         <p><b>How a strategy is scored.</b> Contacting one patient who would have been readmitted is worth <i>effectiveness × readmission cost</i>. The model contacts everyone whose recalibrated risk exceeds <i>contact cost ÷ that value</i>, the rational cut-off. The value of every strategy is computed from the same test-set patients.</p>
         <p><b>Why the window sits where it does.</b> When contacting is cheap, contacting everyone wins and the model can only lose readmissions it fails to flag. When it is expensive, few patients have enough risk to justify it. A model helps most near the cost where contacting everyone and no one break even, which is prevalence × value per readmission reached.</p>
-        <p><b>States (post hoc, exploratory).</b> nuMoM2b recruited at eight US centres and has no state variable. For each state, test-set participants are reweighted (raking) so that their race and ethnicity, Medicaid coverage, education, BMI and age match that state's first births in 2022–24 (CDC WONDER). This assumes that readmission risk given these characteristics is the same everywhere; it captures differences in who gives birth, not in how care is delivered. To keep every published count at 11 or more, only state-level summaries are published: the curves for a state scale the test-set readmission rates to that state's reweighted rate and keep the model's ranking as in the test set, so they show how the economics shift with the state's readmission rate and prices, not with its AUC (shown separately). Intervals for a state are approximate: resampling is scaled to its effective sample size. West Virginia is omitted (fewer than 11 effective readmissions). Medicaid prices are amounts paid per claim line in 2022–23 (T-MSIS), for a home visit (CPT 99347–99350) and a physician telephone call (99441–99443); states with fewer than 1,000 claim lines use the national mean.</p>
+        <p><b>States (post hoc, exploratory).</b> nuMoM2b recruited at eight US centers and has no state variable. For each state, test-set participants are reweighted (raking) so that their race and ethnicity, Medicaid coverage, education, BMI and age match that state's first births in 2022–24 (CDC WONDER). This assumes that readmission risk given these characteristics is the same everywhere; it captures differences in who gives birth, not in how care is delivered. To keep every published count at 11 or more, only state-level summaries are published: the curves for a state scale the test-set readmission rates to that state's reweighted rate and keep the model's ranking as in the test set, so they show how the economics shift with the state's readmission rate and prices, not with its AUC (shown separately). Intervals for a state are approximate: resampling is scaled to its effective sample size. West Virginia is omitted (fewer than 11 effective readmissions). Medicaid prices are amounts paid per claim line in 2022–23 (T-MSIS), for a home visit (CPT 99347–99350) and a physician telephone call (99441–99443); states with fewer than 1,000 claim lines use the national mean.</p>
         <p><b>Data.</b> To respect the data-use agreement, risks are grouped into four bins per model, each with at least 11 readmissions and 11 non-readmissions. Within each bin the page knows the average predicted risk of each twentieth of the bin (at least 11 people each; not who was readmitted), so it contacts the parts of a bin above the cut-off and assumes readmissions among them in proportion to predicted risk. Results therefore approximate, and differ from, the patient-level figures in the manuscript (<code>results/revision/economic_check.json</code>). Source: <code>results/revision/economic_bins_public.json</code>, produced by <code>src/public_bins.py</code>.</p>
       </div>
     </div>
@@ -196,7 +248,7 @@ th[data-tip] { text-decoration: underline dotted var(--muted); text-underline-of
 const DATA = {
  "note": "Platt-recalibrated test-set risks in bins of >= 11 readmissions and >= 11 non-readmissions (sorted by risk); each bin: [mean predicted risk in bin, events, non-events, mean risk of 20 equal slices]. Source: src/public_bins.py",
  "script": "src/public_bins.py",
- "git_hash": "20c911f",
+ "git_hash": "5ff4be8",
  "unit_of_analysis": "participant",
  "n": 2633,
  "events": 46,
@@ -880,7 +932,27 @@ const DATA = {
    "price_home": 43.98,
    "price_home_is_state": false,
    "price_phone": 47.46,
-   "price_phone_is_state": false
+   "price_phone_is_state": false,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "default",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "default",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "default",
+    "home|programme|0.5": "model",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "neither",
+    "phone|same|0.5": "default",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "neither",
+    "phone|billed|0.5": "default",
+    "phone|programme|0.1": "neither",
+    "phone|programme|0.2": "neither",
+    "phone|programme|0.5": "model"
+   }
   },
   "AK": {
    "births": 9549,
@@ -899,7 +971,27 @@ const DATA = {
    "price_home": 45.15,
    "price_home_is_state": true,
    "price_phone": 585.89,
-   "price_phone_is_state": true
+   "price_phone_is_state": true,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "neither",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "neither",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "neither",
+    "home|programme|0.5": "default",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "neither",
+    "phone|same|0.5": "neither",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "neither",
+    "phone|billed|0.5": "neither",
+    "phone|programme|0.1": "neither",
+    "phone|programme|0.2": "neither",
+    "phone|programme|0.5": "neither"
+   }
   },
   "AL": {
    "births": 66102,
@@ -918,7 +1010,27 @@ const DATA = {
    "price_home": 43.98,
    "price_home_is_state": false,
    "price_phone": 47.46,
-   "price_phone_is_state": false
+   "price_phone_is_state": false,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "default",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "default",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "neither",
+    "home|programme|0.5": "model_near_all",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "neither",
+    "phone|same|0.5": "default",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "neither",
+    "phone|billed|0.5": "default",
+    "phone|programme|0.1": "neither",
+    "phone|programme|0.2": "neither",
+    "phone|programme|0.5": "model"
+   }
   },
   "AR": {
    "births": 39647,
@@ -937,7 +1049,27 @@ const DATA = {
    "price_home": 17.2,
    "price_home_is_state": true,
    "price_phone": 20.41,
-   "price_phone_is_state": true
+   "price_phone_is_state": true,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "default",
+    "home|same|0.5": "default",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "default",
+    "home|billed|0.5": "default",
+    "home|programme|0.1": "default",
+    "home|programme|0.2": "model_near_all",
+    "home|programme|0.5": "default",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "neither",
+    "phone|same|0.5": "model_near_all",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "neither",
+    "phone|billed|0.5": "model_near_all",
+    "phone|programme|0.1": "neither",
+    "phone|programme|0.2": "default",
+    "phone|programme|0.5": "default"
+   }
   },
   "AZ": {
    "births": 88942,
@@ -956,7 +1088,27 @@ const DATA = {
    "price_home": 39.66,
    "price_home_is_state": true,
    "price_phone": 59.44,
-   "price_phone_is_state": true
+   "price_phone_is_state": true,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "model",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "default",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "default",
+    "home|programme|0.5": "model_near_all",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "neither",
+    "phone|same|0.5": "default",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "neither",
+    "phone|billed|0.5": "default",
+    "phone|programme|0.1": "neither",
+    "phone|programme|0.2": "neither",
+    "phone|programme|0.5": "default"
+   }
   },
   "CA": {
    "births": 486423,
@@ -975,7 +1127,27 @@ const DATA = {
    "price_home": 57.64,
    "price_home_is_state": true,
    "price_phone": 97.99,
-   "price_phone_is_state": true
+   "price_phone_is_state": true,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "default",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "default",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "neither",
+    "home|programme|0.5": "default",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "neither",
+    "phone|same|0.5": "neither",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "neither",
+    "phone|billed|0.5": "neither",
+    "phone|programme|0.1": "neither",
+    "phone|programme|0.2": "neither",
+    "phone|programme|0.5": "default"
+   }
   },
   "CO": {
    "births": 78979,
@@ -994,7 +1166,27 @@ const DATA = {
    "price_home": 47.94,
    "price_home_is_state": true,
    "price_phone": 23.19,
-   "price_phone_is_state": true
+   "price_phone_is_state": true,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "default",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "default",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "neither",
+    "home|programme|0.5": "default",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "default",
+    "phone|same|0.5": "model_near_all",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "default",
+    "phone|billed|0.5": "model_near_all",
+    "phone|programme|0.1": "default",
+    "phone|programme|0.2": "default",
+    "phone|programme|0.5": "default"
+   }
   },
   "CT": {
    "births": 42045,
@@ -1013,7 +1205,27 @@ const DATA = {
    "price_home": 33.28,
    "price_home_is_state": true,
    "price_phone": 21.75,
-   "price_phone_is_state": true
+   "price_phone_is_state": true,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "model_near_all",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "model_near_all",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "default",
+    "home|programme|0.5": "default",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "default",
+    "phone|same|0.5": "model_near_all",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "default",
+    "phone|billed|0.5": "model_near_all",
+    "phone|programme|0.1": "default",
+    "phone|programme|0.2": "default",
+    "phone|programme|0.5": "default"
+   }
   },
   "DC": {
    "births": 10427,
@@ -1032,7 +1244,27 @@ const DATA = {
    "price_home": 28.74,
    "price_home_is_state": true,
    "price_phone": 62.39,
-   "price_phone_is_state": true
+   "price_phone_is_state": true,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "model_near_all",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "model_near_all",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "default",
+    "home|programme|0.5": "default",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "neither",
+    "phone|same|0.5": "default",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "neither",
+    "phone|billed|0.5": "default",
+    "phone|programme|0.1": "neither",
+    "phone|programme|0.2": "neither",
+    "phone|programme|0.5": "default"
+   }
   },
   "DE": {
    "births": 12425,
@@ -1051,7 +1283,27 @@ const DATA = {
    "price_home": 33.64,
    "price_home_is_state": true,
    "price_phone": 32.5,
-   "price_phone_is_state": true
+   "price_phone_is_state": true,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "model_near_all",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "model_near_all",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "default",
+    "home|programme|0.5": "default",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "neither",
+    "phone|same|0.5": "model_near_all",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "neither",
+    "phone|billed|0.5": "model_near_all",
+    "phone|programme|0.1": "neither",
+    "phone|programme|0.2": "default",
+    "phone|programme|0.5": "default"
+   }
   },
   "FL": {
    "births": 273185,
@@ -1070,7 +1322,27 @@ const DATA = {
    "price_home": 15.81,
    "price_home_is_state": true,
    "price_phone": 18.52,
-   "price_phone_is_state": true
+   "price_phone_is_state": true,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "default",
+    "home|same|0.5": "default",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "default",
+    "home|billed|0.5": "default",
+    "home|programme|0.1": "default",
+    "home|programme|0.2": "model_near_all",
+    "home|programme|0.5": "default",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "default",
+    "phone|same|0.5": "default",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "default",
+    "phone|billed|0.5": "model_near_all",
+    "phone|programme|0.1": "default",
+    "phone|programme|0.2": "model",
+    "phone|programme|0.5": "default"
+   }
   },
   "GA": {
    "births": 153413,
@@ -1089,7 +1361,27 @@ const DATA = {
    "price_home": 44.86,
    "price_home_is_state": true,
    "price_phone": 47.46,
-   "price_phone_is_state": false
+   "price_phone_is_state": false,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "model",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "default",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "neither",
+    "home|programme|0.5": "model",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "neither",
+    "phone|same|0.5": "model",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "neither",
+    "phone|billed|0.5": "default",
+    "phone|programme|0.1": "neither",
+    "phone|programme|0.2": "neither",
+    "phone|programme|0.5": "model"
+   }
   },
   "HI": {
    "births": 17531,
@@ -1108,7 +1400,27 @@ const DATA = {
    "price_home": 43.98,
    "price_home_is_state": false,
    "price_phone": 88.3,
-   "price_phone_is_state": true
+   "price_phone_is_state": true,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "neither",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "neither",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "neither",
+    "home|programme|0.5": "default",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "neither",
+    "phone|same|0.5": "neither",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "neither",
+    "phone|billed|0.5": "neither",
+    "phone|programme|0.1": "neither",
+    "phone|programme|0.2": "neither",
+    "phone|programme|0.5": "neither"
+   }
   },
   "IA": {
    "births": 38612,
@@ -1127,7 +1439,27 @@ const DATA = {
    "price_home": 69.35,
    "price_home_is_state": true,
    "price_phone": 47.46,
-   "price_phone_is_state": false
+   "price_phone_is_state": false,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "neither",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "neither",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "neither",
+    "home|programme|0.5": "default",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "neither",
+    "phone|same|0.5": "default",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "neither",
+    "phone|billed|0.5": "neither",
+    "phone|programme|0.1": "neither",
+    "phone|programme|0.2": "neither",
+    "phone|programme|0.5": "default"
+   }
   },
   "ID": {
    "births": 24602,
@@ -1146,7 +1478,27 @@ const DATA = {
    "price_home": 42.71,
    "price_home_is_state": true,
    "price_phone": 47.46,
-   "price_phone_is_state": false
+   "price_phone_is_state": false,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "default",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "neither",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "neither",
+    "home|programme|0.5": "default",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "neither",
+    "phone|same|0.5": "neither",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "neither",
+    "phone|billed|0.5": "neither",
+    "phone|programme|0.1": "neither",
+    "phone|programme|0.2": "neither",
+    "phone|programme|0.5": "default"
+   }
   },
   "IL": {
    "births": 144877,
@@ -1165,7 +1517,27 @@ const DATA = {
    "price_home": 47.88,
    "price_home_is_state": true,
    "price_phone": 27.84,
-   "price_phone_is_state": true
+   "price_phone_is_state": true,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "default",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "default",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "neither",
+    "home|programme|0.5": "model",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "neither",
+    "phone|same|0.5": "model_near_all",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "neither",
+    "phone|billed|0.5": "model_near_all",
+    "phone|programme|0.1": "neither",
+    "phone|programme|0.2": "default",
+    "phone|programme|0.5": "default"
+   }
   },
   "IN": {
    "births": 86961,
@@ -1184,7 +1556,27 @@ const DATA = {
    "price_home": 29.8,
    "price_home_is_state": true,
    "price_phone": 16.93,
-   "price_phone_is_state": true
+   "price_phone_is_state": true,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "model_near_all",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "model_near_all",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "default",
+    "home|programme|0.5": "default",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "default",
+    "phone|same|0.5": "default",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "default",
+    "phone|billed|0.5": "default",
+    "phone|programme|0.1": "default",
+    "phone|programme|0.2": "model_near_all",
+    "phone|programme|0.5": "default"
+   }
   },
   "KS": {
    "births": 37097,
@@ -1203,7 +1595,27 @@ const DATA = {
    "price_home": 17.14,
    "price_home_is_state": true,
    "price_phone": 47.46,
-   "price_phone_is_state": false
+   "price_phone_is_state": false,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "default",
+    "home|same|0.5": "default",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "default",
+    "home|billed|0.5": "model_near_all",
+    "home|programme|0.1": "default",
+    "home|programme|0.2": "model_near_all",
+    "home|programme|0.5": "default",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "neither",
+    "phone|same|0.5": "default",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "neither",
+    "phone|billed|0.5": "default",
+    "phone|programme|0.1": "neither",
+    "phone|programme|0.2": "neither",
+    "phone|programme|0.5": "model_near_all"
+   }
   },
   "KY": {
    "births": 58636,
@@ -1222,7 +1634,27 @@ const DATA = {
    "price_home": 31.86,
    "price_home_is_state": true,
    "price_phone": 39.77,
-   "price_phone_is_state": true
+   "price_phone_is_state": true,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "default",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "default",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "default",
+    "home|programme|0.5": "default",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "neither",
+    "phone|same|0.5": "default",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "neither",
+    "phone|billed|0.5": "default",
+    "phone|programme|0.1": "neither",
+    "phone|programme|0.2": "neither",
+    "phone|programme|0.5": "default"
+   }
   },
   "LA": {
    "births": 60101,
@@ -1241,7 +1673,27 @@ const DATA = {
    "price_home": 58.37,
    "price_home_is_state": true,
    "price_phone": 1.5,
-   "price_phone_is_state": true
+   "price_phone_is_state": true,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "neither",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "neither",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "neither",
+    "home|programme|0.5": "default",
+    "phone|same|0.1": "default",
+    "phone|same|0.2": "default",
+    "phone|same|0.5": "default",
+    "phone|billed|0.1": "default",
+    "phone|billed|0.2": "default",
+    "phone|billed|0.5": "default",
+    "phone|programme|0.1": "default",
+    "phone|programme|0.2": "default",
+    "phone|programme|0.5": "default"
+   }
   },
   "MA": {
    "births": 86812,
@@ -1260,7 +1712,27 @@ const DATA = {
    "price_home": 349.7,
    "price_home_is_state": true,
    "price_phone": 28.32,
-   "price_phone_is_state": true
+   "price_phone_is_state": true,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "neither",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "neither",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "neither",
+    "home|programme|0.5": "neither",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "neither",
+    "phone|same|0.5": "model_near_all",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "neither",
+    "phone|billed|0.5": "model_near_all",
+    "phone|programme|0.1": "neither",
+    "phone|programme|0.2": "default",
+    "phone|programme|0.5": "default"
+   }
   },
   "MD": {
    "births": 76273,
@@ -1279,7 +1751,27 @@ const DATA = {
    "price_home": 26.8,
    "price_home_is_state": true,
    "price_phone": 51.33,
-   "price_phone_is_state": true
+   "price_phone_is_state": true,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "default",
+    "home|same|0.5": "model_near_all",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "model_near_all",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "default",
+    "home|programme|0.5": "default",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "neither",
+    "phone|same|0.5": "default",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "neither",
+    "phone|billed|0.5": "default",
+    "phone|programme|0.1": "neither",
+    "phone|programme|0.2": "neither",
+    "phone|programme|0.5": "default"
+   }
   },
   "ME": {
    "births": 14544,
@@ -1298,7 +1790,27 @@ const DATA = {
    "price_home": 18.99,
    "price_home_is_state": true,
    "price_phone": 26.94,
-   "price_phone_is_state": true
+   "price_phone_is_state": true,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "default",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "default",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "default",
+    "home|programme|0.5": "default",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "neither",
+    "phone|same|0.5": "default",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "neither",
+    "phone|billed|0.5": "default",
+    "phone|programme|0.1": "neither",
+    "phone|programme|0.2": "default",
+    "phone|programme|0.5": "default"
+   }
   },
   "MI": {
    "births": 113973,
@@ -1317,7 +1829,27 @@ const DATA = {
    "price_home": 44.54,
    "price_home_is_state": true,
    "price_phone": 52.2,
-   "price_phone_is_state": true
+   "price_phone_is_state": true,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "default",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "neither",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "neither",
+    "home|programme|0.5": "model_near_all",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "neither",
+    "phone|same|0.5": "neither",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "neither",
+    "phone|billed|0.5": "neither",
+    "phone|programme|0.1": "neither",
+    "phone|programme|0.2": "neither",
+    "phone|programme|0.5": "default"
+   }
   },
   "MN": {
    "births": 67047,
@@ -1336,7 +1868,27 @@ const DATA = {
    "price_home": 86.88,
    "price_home_is_state": true,
    "price_phone": 220.39,
-   "price_phone_is_state": true
+   "price_phone_is_state": true,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "neither",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "neither",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "neither",
+    "home|programme|0.5": "default",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "neither",
+    "phone|same|0.5": "neither",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "neither",
+    "phone|billed|0.5": "neither",
+    "phone|programme|0.1": "neither",
+    "phone|programme|0.2": "neither",
+    "phone|programme|0.5": "neither"
+   }
   },
   "MO": {
    "births": 75756,
@@ -1355,7 +1907,27 @@ const DATA = {
    "price_home": 37.02,
    "price_home_is_state": true,
    "price_phone": 18.54,
-   "price_phone_is_state": true
+   "price_phone_is_state": true,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "default",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "default",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "neither",
+    "home|programme|0.5": "model_near_all",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "default",
+    "phone|same|0.5": "default",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "neither",
+    "phone|billed|0.5": "model_near_all",
+    "phone|programme|0.1": "neither",
+    "phone|programme|0.2": "default",
+    "phone|programme|0.5": "default"
+   }
   },
   "MS": {
    "births": 38393,
@@ -1374,7 +1946,27 @@ const DATA = {
    "price_home": 32.6,
    "price_home_is_state": true,
    "price_phone": 47.46,
-   "price_phone_is_state": false
+   "price_phone_is_state": false,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "model_near_all",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "default",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "default",
+    "home|programme|0.5": "default",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "neither",
+    "phone|same|0.5": "default",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "neither",
+    "phone|billed|0.5": "default",
+    "phone|programme|0.1": "neither",
+    "phone|programme|0.2": "neither",
+    "phone|programme|0.5": "default"
+   }
   },
   "MT": {
    "births": 13215,
@@ -1393,7 +1985,27 @@ const DATA = {
    "price_home": 40.13,
    "price_home_is_state": true,
    "price_phone": 47.46,
-   "price_phone_is_state": false
+   "price_phone_is_state": false,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "neither",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "neither",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "neither",
+    "home|programme|0.5": "default",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "neither",
+    "phone|same|0.5": "neither",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "neither",
+    "phone|billed|0.5": "neither",
+    "phone|programme|0.1": "neither",
+    "phone|programme|0.2": "neither",
+    "phone|programme|0.5": "default"
+   }
   },
   "NC": {
    "births": 143733,
@@ -1412,7 +2024,27 @@ const DATA = {
    "price_home": 25.23,
    "price_home_is_state": true,
    "price_phone": 40.16,
-   "price_phone_is_state": true
+   "price_phone_is_state": true,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "model_near_all",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "model_near_all",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "default",
+    "home|programme|0.5": "default",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "neither",
+    "phone|same|0.5": "default",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "neither",
+    "phone|billed|0.5": "default",
+    "phone|programme|0.1": "neither",
+    "phone|programme|0.2": "default",
+    "phone|programme|0.5": "model_near_all"
+   }
   },
   "ND": {
    "births": 10126,
@@ -1431,7 +2063,27 @@ const DATA = {
    "price_home": 45.57,
    "price_home_is_state": true,
    "price_phone": 47.46,
-   "price_phone_is_state": false
+   "price_phone_is_state": false,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "default",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "default",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "neither",
+    "home|programme|0.5": "default",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "neither",
+    "phone|same|0.5": "default",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "neither",
+    "phone|billed|0.5": "neither",
+    "phone|programme|0.1": "neither",
+    "phone|programme|0.2": "neither",
+    "phone|programme|0.5": "default"
+   }
   },
   "NE": {
    "births": 25313,
@@ -1450,7 +2102,27 @@ const DATA = {
    "price_home": 16.51,
    "price_home_is_state": true,
    "price_phone": 11.09,
-   "price_phone_is_state": true
+   "price_phone_is_state": true,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "default",
+    "home|same|0.5": "default",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "default",
+    "home|billed|0.5": "default",
+    "home|programme|0.1": "default",
+    "home|programme|0.2": "model_near_all",
+    "home|programme|0.5": "default",
+    "phone|same|0.1": "default",
+    "phone|same|0.2": "model_near_all",
+    "phone|same|0.5": "default",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "model_near_all",
+    "phone|billed|0.5": "default",
+    "phone|programme|0.1": "default",
+    "phone|programme|0.2": "default",
+    "phone|programme|0.5": "default"
+   }
   },
   "NH": {
    "births": 15184,
@@ -1469,7 +2141,27 @@ const DATA = {
    "price_home": 43.98,
    "price_home_is_state": false,
    "price_phone": 3.45,
-   "price_phone_is_state": true
+   "price_phone_is_state": true,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "neither",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "neither",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "neither",
+    "home|programme|0.5": "default",
+    "phone|same|0.1": "default",
+    "phone|same|0.2": "default",
+    "phone|same|0.5": "default",
+    "phone|billed|0.1": "default",
+    "phone|billed|0.2": "default",
+    "phone|billed|0.5": "default",
+    "phone|programme|0.1": "default",
+    "phone|programme|0.2": "default",
+    "phone|programme|0.5": "default"
+   }
   },
   "NJ": {
    "births": 121580,
@@ -1488,7 +2180,27 @@ const DATA = {
    "price_home": 15.59,
    "price_home_is_state": true,
    "price_phone": 29.17,
-   "price_phone_is_state": true
+   "price_phone_is_state": true,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "default",
+    "home|same|0.5": "default",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "default",
+    "home|billed|0.5": "default",
+    "home|programme|0.1": "default",
+    "home|programme|0.2": "model_near_all",
+    "home|programme|0.5": "default",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "neither",
+    "phone|same|0.5": "model_near_all",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "neither",
+    "phone|billed|0.5": "model_near_all",
+    "phone|programme|0.1": "neither",
+    "phone|programme|0.2": "default",
+    "phone|programme|0.5": "default"
+   }
   },
   "NM": {
    "births": 24224,
@@ -1507,7 +2219,27 @@ const DATA = {
    "price_home": 83.23,
    "price_home_is_state": true,
    "price_phone": 79.39,
-   "price_phone_is_state": true
+   "price_phone_is_state": true,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "neither",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "neither",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "neither",
+    "home|programme|0.5": "default",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "neither",
+    "phone|same|0.5": "neither",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "neither",
+    "phone|billed|0.5": "neither",
+    "phone|programme|0.1": "neither",
+    "phone|programme|0.2": "neither",
+    "phone|programme|0.5": "default"
+   }
   },
   "NV": {
    "births": 36508,
@@ -1526,7 +2258,27 @@ const DATA = {
    "price_home": 90.97,
    "price_home_is_state": true,
    "price_phone": 24.88,
-   "price_phone_is_state": true
+   "price_phone_is_state": true,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "neither",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "neither",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "neither",
+    "home|programme|0.5": "model",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "default",
+    "phone|same|0.5": "model_near_all",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "default",
+    "phone|billed|0.5": "model_near_all",
+    "phone|programme|0.1": "neither",
+    "phone|programme|0.2": "default",
+    "phone|programme|0.5": "default"
+   }
   },
   "NY": {
    "births": 243672,
@@ -1545,7 +2297,27 @@ const DATA = {
    "price_home": 47.67,
    "price_home_is_state": true,
    "price_phone": 54.83,
-   "price_phone_is_state": true
+   "price_phone_is_state": true,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "default",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "default",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "neither",
+    "home|programme|0.5": "model",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "neither",
+    "phone|same|0.5": "default",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "neither",
+    "phone|billed|0.5": "default",
+    "phone|programme|0.1": "neither",
+    "phone|programme|0.2": "neither",
+    "phone|programme|0.5": "default"
+   }
   },
   "OH": {
    "births": 140407,
@@ -1564,7 +2336,27 @@ const DATA = {
    "price_home": 33.3,
    "price_home_is_state": true,
    "price_phone": 13.23,
-   "price_phone_is_state": true
+   "price_phone_is_state": true,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "default",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "default",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "default",
+    "home|programme|0.5": "default",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "default",
+    "phone|same|0.5": "default",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "default",
+    "phone|billed|0.5": "default",
+    "phone|programme|0.1": "default",
+    "phone|programme|0.2": "default",
+    "phone|programme|0.5": "default"
+   }
   },
   "OK": {
    "births": 52617,
@@ -1583,7 +2375,27 @@ const DATA = {
    "price_home": 44.89,
    "price_home_is_state": true,
    "price_phone": 55.79,
-   "price_phone_is_state": true
+   "price_phone_is_state": true,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "default",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "default",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "neither",
+    "home|programme|0.5": "default",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "neither",
+    "phone|same|0.5": "neither",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "neither",
+    "phone|billed|0.5": "neither",
+    "phone|programme|0.1": "neither",
+    "phone|programme|0.2": "neither",
+    "phone|programme|0.5": "default"
+   }
   },
   "OR": {
    "births": 47004,
@@ -1602,7 +2414,27 @@ const DATA = {
    "price_home": 56.6,
    "price_home_is_state": true,
    "price_phone": 31.15,
-   "price_phone_is_state": true
+   "price_phone_is_state": true,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "neither",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "neither",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "neither",
+    "home|programme|0.5": "default",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "neither",
+    "phone|same|0.5": "model_near_all",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "neither",
+    "phone|billed|0.5": "model_near_all",
+    "phone|programme|0.1": "neither",
+    "phone|programme|0.2": "default",
+    "phone|programme|0.5": "default"
+   }
   },
   "PA": {
    "births": 146741,
@@ -1621,7 +2453,27 @@ const DATA = {
    "price_home": 29.48,
    "price_home_is_state": true,
    "price_phone": 30.56,
-   "price_phone_is_state": true
+   "price_phone_is_state": true,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "model_near_all",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "model_near_all",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "default",
+    "home|programme|0.5": "default",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "neither",
+    "phone|same|0.5": "model_near_all",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "neither",
+    "phone|billed|0.5": "model_near_all",
+    "phone|programme|0.1": "neither",
+    "phone|programme|0.2": "default",
+    "phone|programme|0.5": "default"
+   }
   },
   "RI": {
    "births": 12447,
@@ -1640,7 +2492,27 @@ const DATA = {
    "price_home": 43.98,
    "price_home_is_state": false,
    "price_phone": 32.87,
-   "price_phone_is_state": true
+   "price_phone_is_state": true,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "default",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "default",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "default",
+    "home|programme|0.5": "model_near_all",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "neither",
+    "phone|same|0.5": "model_near_all",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "neither",
+    "phone|billed|0.5": "model_near_all",
+    "phone|programme|0.1": "neither",
+    "phone|programme|0.2": "default",
+    "phone|programme|0.5": "default"
+   }
   },
   "SC": {
    "births": 68544,
@@ -1659,7 +2531,27 @@ const DATA = {
    "price_home": 32.48,
    "price_home_is_state": true,
    "price_phone": 20.86,
-   "price_phone_is_state": true
+   "price_phone_is_state": true,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "model_near_all",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "model_near_all",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "default",
+    "home|programme|0.5": "default",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "default",
+    "phone|same|0.5": "model_near_all",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "default",
+    "phone|billed|0.5": "model_near_all",
+    "phone|programme|0.1": "neither",
+    "phone|programme|0.2": "default",
+    "phone|programme|0.5": "default"
+   }
   },
   "SD": {
    "births": 11872,
@@ -1678,7 +2570,27 @@ const DATA = {
    "price_home": 43.98,
    "price_home_is_state": false,
    "price_phone": 49.42,
-   "price_phone_is_state": true
+   "price_phone_is_state": true,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "default",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "neither",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "neither",
+    "home|programme|0.5": "default",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "neither",
+    "phone|same|0.5": "neither",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "neither",
+    "phone|billed|0.5": "neither",
+    "phone|programme|0.1": "neither",
+    "phone|programme|0.2": "neither",
+    "phone|programme|0.5": "default"
+   }
   },
   "TN": {
    "births": 98372,
@@ -1697,7 +2609,27 @@ const DATA = {
    "price_home": 72.75,
    "price_home_is_state": true,
    "price_phone": 15.45,
-   "price_phone_is_state": true
+   "price_phone_is_state": true,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "neither",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "neither",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "neither",
+    "home|programme|0.5": "default",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "default",
+    "phone|same|0.5": "default",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "default",
+    "phone|billed|0.5": "default",
+    "phone|programme|0.1": "default",
+    "phone|programme|0.2": "model_near_all",
+    "phone|programme|0.5": "default"
+   }
   },
   "TX": {
    "births": 449614,
@@ -1716,7 +2648,27 @@ const DATA = {
    "price_home": 40.94,
    "price_home_is_state": true,
    "price_phone": 32.34,
-   "price_phone_is_state": true
+   "price_phone_is_state": true,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "model",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "default",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "default",
+    "home|programme|0.5": "model_near_all",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "neither",
+    "phone|same|0.5": "model_near_all",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "neither",
+    "phone|billed|0.5": "model_near_all",
+    "phone|programme|0.1": "neither",
+    "phone|programme|0.2": "default",
+    "phone|programme|0.5": "default"
+   }
   },
   "UT": {
    "births": 49287,
@@ -1735,7 +2687,27 @@ const DATA = {
    "price_home": 58.74,
    "price_home_is_state": true,
    "price_phone": 47.46,
-   "price_phone_is_state": false
+   "price_phone_is_state": false,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "neither",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "neither",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "neither",
+    "home|programme|0.5": "default",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "neither",
+    "phone|same|0.5": "default",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "neither",
+    "phone|billed|0.5": "default",
+    "phone|programme|0.1": "neither",
+    "phone|programme|0.2": "neither",
+    "phone|programme|0.5": "default"
+   }
   },
   "VA": {
    "births": 110296,
@@ -1754,7 +2726,27 @@ const DATA = {
    "price_home": 25.29,
    "price_home_is_state": true,
    "price_phone": 35.54,
-   "price_phone_is_state": true
+   "price_phone_is_state": true,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "model_near_all",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "model_near_all",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "default",
+    "home|programme|0.5": "default",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "neither",
+    "phone|same|0.5": "model_near_all",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "neither",
+    "phone|billed|0.5": "default",
+    "phone|programme|0.1": "neither",
+    "phone|programme|0.2": "default",
+    "phone|programme|0.5": "model_near_all"
+   }
   },
   "VT": {
    "births": 6447,
@@ -1773,7 +2765,27 @@ const DATA = {
    "price_home": 43.98,
    "price_home_is_state": false,
    "price_phone": 16.96,
-   "price_phone_is_state": true
+   "price_phone_is_state": true,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "neither",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "neither",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "neither",
+    "home|programme|0.5": "default",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "neither",
+    "phone|same|0.5": "default",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "neither",
+    "phone|billed|0.5": "default",
+    "phone|programme|0.1": "neither",
+    "phone|programme|0.2": "default",
+    "phone|programme|0.5": "default"
+   }
   },
   "WA": {
    "births": 95971,
@@ -1792,7 +2804,27 @@ const DATA = {
    "price_home": 33.86,
    "price_home_is_state": true,
    "price_phone": 27.29,
-   "price_phone_is_state": true
+   "price_phone_is_state": true,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "model_near_all",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "default",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "default",
+    "home|programme|0.5": "default",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "neither",
+    "phone|same|0.5": "model_near_all",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "neither",
+    "phone|billed|0.5": "model_near_all",
+    "phone|programme|0.1": "neither",
+    "phone|programme|0.2": "default",
+    "phone|programme|0.5": "default"
+   }
   },
   "WI": {
    "births": 65607,
@@ -1811,7 +2843,27 @@ const DATA = {
    "price_home": 25.27,
    "price_home_is_state": true,
    "price_phone": 13.91,
-   "price_phone_is_state": true
+   "price_phone_is_state": true,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "model_near_all",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "model_near_all",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "default",
+    "home|programme|0.5": "default",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "model_near_all",
+    "phone|same|0.5": "default",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "default",
+    "phone|billed|0.5": "default",
+    "phone|programme|0.1": "default",
+    "phone|programme|0.2": "model_near_all",
+    "phone|programme|0.5": "default"
+   }
   },
   "WV": {
    "suppressed": true
@@ -1833,13 +2885,39 @@ const DATA = {
    "price_home": 88.67,
    "price_home_is_state": true,
    "price_phone": 47.46,
-   "price_phone_is_state": false
+   "price_phone_is_state": false,
+   "verdict": {
+    "home|same|0.1": "neither",
+    "home|same|0.2": "neither",
+    "home|same|0.5": "neither",
+    "home|billed|0.1": "neither",
+    "home|billed|0.2": "neither",
+    "home|billed|0.5": "neither",
+    "home|programme|0.1": "neither",
+    "home|programme|0.2": "neither",
+    "home|programme|0.5": "neither",
+    "phone|same|0.1": "neither",
+    "phone|same|0.2": "neither",
+    "phone|same|0.5": "neither",
+    "phone|billed|0.1": "neither",
+    "phone|billed|0.2": "neither",
+    "phone|billed|0.5": "neither",
+    "phone|programme|0.1": "neither",
+    "phone|programme|0.2": "neither",
+    "phone|programme|0.5": "default"
+   }
   }
  },
- "states_note": "POST HOC, EXPLORATORY. Test set raked to each state's first births (CDC WONDER 2022-24) on race/ethnicity, Medicaid, education, BMI and age; assumes risk given these is the same as in nuMoM2b. State-level summaries only. Source: src/public_bins.py with src/state_reweighted_economics.py"
+ "states_note": "POST HOC, EXPLORATORY. Test set raked to each state's first births (CDC WONDER 2022-24) on race/ethnicity, Medicaid, education, BMI and age; assumes risk given these is the same as in nuMoM2b. State-level summaries only. Source: src/public_bins.py with src/state_reweighted_economics.py",
+ "states_corr_auc": {
+  "nh_white": -0.71,
+  "nh_black": 0.51,
+  "hispanic": 0.61,
+  "medicaid": 0.53
+ }
 };
 const LABELS = { LR_tuned: 'Logistic regression (tuned)', GB_tuned: 'Gradient boosting (tuned)', Stacking_orig: 'Stacking ensemble',
-  LR_orig: 'Logistic regression (as submitted)', FLAML_tuned: 'FLAML (imbalance-aware)', AutoGluon: 'AutoGluon' };
+  LR_orig: 'Logistic regression (original)', FLAML_tuned: 'FLAML (imbalance-aware)', AutoGluon: 'AutoGluon' };
 const $ = id => document.getElementById(id);
 const fmt$ = v => (v < 0 ? '−' : '') + '$' + Math.abs(Math.round(v)).toLocaleString('en-US');
 const fmtSigned = v => (v > 0 ? '+' : v < 0 ? '−' : '') + '$' + Math.abs(Math.round(v)).toLocaleString('en-US');
@@ -2030,6 +3108,7 @@ function render() {
   legend($('legend2'), s2.map(s => [s.name, s.color, s.dash]));
   drawChart($('c2'), s2, { cost, band: rows.map(r => [r.lo, r.hi]), aria: 'Gain of the model over the better no-model strategy' });
   drawStates(V, impl, m);
+  drawMaps(); drawAuc();
   // table
   const t = $('tbl'); t.replaceChildren(); const hr = t.insertRow();
   [['Model', 'Each algorithm, with risks recalibrated on the training data and scored on the untouched test set.'],
@@ -2046,7 +3125,7 @@ function render() {
 
 function popUI() {
   const s = DATA.states[POP], note = $('popNote'), btns = $('priceBtns'); btns.replaceChildren();
-  if (POP === 'nuMoM2b') { note.textContent = `Unweighted test set: ${N.toLocaleString('en-US')} first births at 8 US centres, ${DATA.events} readmissions (${(PREV * 100).toFixed(2)}%).`; return; }
+  if (POP === 'nuMoM2b') { note.textContent = `Unweighted test set: ${N.toLocaleString('en-US')} first births at 8 US centers, ${DATA.events} readmissions (${(PREV * 100).toFixed(2)}%).`; return; }
   note.textContent = `POST HOC. Test set reweighted to ${NAMES[POP]}'s first births: readmission ${(s.prevalence * 100).toFixed(2)}% ` +
     `(${(s.prevalence_ci95[0] * 100).toFixed(2)}–${(s.prevalence_ci95[1] * 100).toFixed(2)}), Medicaid ${Math.round(s.medicaid_share * 100)}%, ` +
     `AUC ${s.auc_lr.toFixed(3)} (${s.auc_lr_ci95[0].toFixed(3)}–${s.auc_lr_ci95[1].toFixed(3)}), effective sample ${s.ess.toLocaleString('en-US')}.`;
@@ -2111,6 +3190,55 @@ function drawStates(V, impl, m) {
   const cap = t.createCaption(); cap.style.captionSide = 'bottom'; cap.style.textAlign = 'left'; cap.style.paddingTop = '6px';
   cap.textContent = 'Sorted by how far break-even exceeds the home-visit price. * national mean price. Gain per 1,000 deliveries at the home-visit price rounded to $5, net of running cost, approximate 95% interval.';
 }
+// ---- state tile maps (state-level summaries only)
+const TILE = {AK:[1,1], ME:[1,12], WI:[2,7], VT:[2,11], NH:[2,12], WA:[3,2], ID:[3,3], MT:[3,4], ND:[3,5], MN:[3,6], IL:[3,7], MI:[3,8], NY:[3,10], MA:[3,11],
+  OR:[4,2], NV:[4,3], WY:[4,4], SD:[4,5], IA:[4,6], IN:[4,7], OH:[4,8], PA:[4,9], NJ:[4,10], CT:[4,11], RI:[4,12], CA:[5,2], UT:[5,3], CO:[5,4], NE:[5,5],
+  MO:[5,6], KY:[5,7], WV:[5,8], VA:[5,9], MD:[5,10], DE:[5,11], AZ:[6,3], NM:[6,4], KS:[6,5], AR:[6,6], TN:[6,7], NC:[6,8], SC:[6,9], DC:[6,10],
+  OK:[7,5], LA:[7,6], MS:[7,7], AL:[7,8], GA:[7,9], HI:[8,1], TX:[8,5], FL:[8,10]};
+const VERD = { model: ['Model-targeted contact pays', '--model', '#fff'], model_near_all: ['Model pays, but flags ≥95% (≈ contact everyone)', 'mix', null],
+  default: ['Contacting everyone pays (no model needed)', '--all', '#fff'], neither: ['Neither pays', '--grid', null] };
+function tileMap(host, cell) {
+  host.replaceChildren();
+  Object.entries(TILE).forEach(([k, [r, c]]) => {
+    const d = document.createElement('div'), s = DATA.states[k], x = s && !s.suppressed ? cell(k, s) : null;
+    d.className = 'tile' + (x ? '' : ' none') + (k === POP ? ' sel' : ''); d.style.gridRow = r; d.style.gridColumn = c;
+    d.tabIndex = 0; d.dataset.tip = x ? x.tip : `${NAMES[k]}: not shown (fewer than 11 effective readmissions).`;
+    const b = document.createElement('b'); b.textContent = k; d.appendChild(b);
+    if (x) { d.style.background = x.bg; d.style.color = x.fg || css('--ink'); const sp = document.createElement('span'); sp.textContent = x.sub; d.append(document.createElement('br'), sp);
+      const go = () => { $('pop').value = k; changePop(); $('c1').scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+      d.addEventListener('click', go); d.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }); }
+    host.appendChild(d); });
+}
+function tkey(host, items) { host.replaceChildren(...items.map(([lab, bg]) => { const s = document.createElement('span'), b = document.createElement('b');
+  b.style.background = bg; s.append(b, document.createTextNode(lab)); return s; })); }
+function vColor(v) { return v === 'model_near_all' ? `color-mix(in oklab, ${css('--model')} 45%, ${css('--surface')})` : css(VERD[v][1]); }
+function drawMaps() {
+  const ct = $('mCt').value, key = `${ct}|${$('mSc').value}|${$('mEff').value}`, cnt = {};
+  tileMap($('mapV'), (k, s) => { const v = s.verdict[key]; cnt[v] = (cnt[v] || 0) + 1;
+    const price = ct === 'home' ? s.price_home : s.price_phone, own = ct === 'home' ? s.price_home_is_state : s.price_phone_is_state;
+    return { bg: vColor(v), fg: VERD[v][2], sub: '$' + Math.round(price),
+      tip: `${NAMES[k]}: ${VERD[v][0]}. Medicaid ${ct === 'home' ? 'home visit' : 'phone call'} $${price.toFixed(2)}${own ? '' : ' (national mean; too few state claims)'}; ` +
+        `reweighted readmission ${(s.prevalence * 100).toFixed(2)}%; ${Math.round(s.medicaid_share * 100)}% of first births Medicaid-paid.` }; });
+  tkey($('keyV'), Object.keys(VERD).map(v => [`${VERD[v][0]} (${cnt[v] || 0})`, vColor(v)]));
+}
+function drawAuc() {
+  const S = STS.map(k => DATA.states[k]), au = S.map(s => s.auc_lr).sort((a, b) => a - b), med = au[Math.floor(au.length / 2)];
+  const sig = S.filter(s => s.auc_lr_ci95[0] > 0.5).length, pr = S.map(s => s.prevalence), ms = S.map(s => s.medicaid_share);
+  const corr = (a, b) => { const ma = a.reduce((x, y) => x + y) / a.length, mb = b.reduce((x, y) => x + y) / b.length;
+    let sab = 0, sa = 0, sb = 0; a.forEach((x, i) => { sab += (x - ma) * (b[i] - mb); sa += (x - ma) ** 2; sb += (b[i] - mb) ** 2; }); return sab / Math.sqrt(sa * sb); };
+  const C = DATA.states_corr_auc, prs = [...pr].sort((a, b) => a - b), U = DATA.states.US;
+  const f = [
+    `<b>Readmission rate.</b> Transported to each state's first births, the expected 14-day readmission rate ranges from ${(prs[0] * 100).toFixed(2)}% to ${(prs[prs.length - 1] * 100).toFixed(2)}% (${(U.prevalence * 100).toFixed(2)}% for the United States as a whole). It is higher where more births are paid by Medicaid (r = ${corr(pr, ms).toFixed(2)} across states).`,
+    `<b>Discrimination depends on the population.</b> The model's ROC-AUC ranges from ${au[0].toFixed(3)} to ${au[au.length - 1].toFixed(3)} (median ${med.toFixed(3)}); its 95% interval excludes chance in ${sig} of ${S.length} states. It is lowest where most first births are to non-Hispanic White mothers (r = ${C.nh_white.toFixed(2)}) and highest where more are Hispanic (r = ${C.hispanic.toFixed(2)}) or Black (r = ${C.nh_black.toFixed(2)}).`,
+    `<b>Why.</b> The model's predictors are mostly race and ethnicity, insurance, education and poverty. It can separate higher from lower risk only where those characteristics vary among the women giving birth. The same tool would perform differently from state to state.`];
+  $('findA').replaceChildren(...f.map(h => { const p = document.createElement('p'); p.innerHTML = h; return p; }));
+  const lo = 0.5, hi = 0.7, mix = a => Math.round(15 + 70 * Math.min(1, Math.max(0, (a - lo) / (hi - lo))));
+  tileMap($('mapA'), (k, s) => { const m = mix(s.auc_lr);
+    return { bg: `color-mix(in oklab, ${css('--model')} ${m}%, ${css('--surface')})`, fg: m > 55 ? '#fff' : null, sub: s.auc_lr.toFixed(2),
+      tip: `${NAMES[k]}: AUC ${s.auc_lr.toFixed(3)} (95% interval ${s.auc_lr_ci95[0].toFixed(3)}–${s.auc_lr_ci95[1].toFixed(3)}); reweighted readmission ${(s.prevalence * 100).toFixed(2)}%; effective sample about ${s.ess.toLocaleString('en-US')} of ${N.toLocaleString('en-US')}.` }; });
+  tkey($('keyA'), [0.5, 0.55, 0.6, 0.65, 0.7].map(a => [a.toFixed(2) + (a === 0.7 ? '+' : ''), `color-mix(in oklab, ${css('--model')} ${mix(a)}%, ${css('--surface')})`]));
+}
+['mCt', 'mEff', 'mSc'].forEach(id => $(id).addEventListener('input', drawMaps));
 const ftip = document.createElement('div'); ftip.id = 'ftip'; ftip.hidden = true; ftip.setAttribute('role', 'tooltip'); document.body.appendChild(ftip);
 function tipShow(e) { const t = e.target.closest && e.target.closest('[data-tip]'); if (!t) return; ftip.textContent = t.dataset.tip; ftip.hidden = false;
   const r = t.getBoundingClientRect(), w = ftip.offsetWidth, h = ftip.offsetHeight;
@@ -2121,7 +3249,7 @@ document.addEventListener('pointerover', tipShow); document.addEventListener('po
 document.addEventListener('focusin', tipShow); document.addEventListener('focusout', tipHide);
 addEventListener('scroll', () => { ftip.hidden = true; }, { passive: true });
 function changePop() { setPop($('pop').value); popUI(); render(); }
-[['nuMoM2b', 'nuMoM2b test set (8 US centres)'], ['US', 'United States, all first births (post hoc)']].concat(STS.map(k => [k, NAMES[k] + ' (post hoc)']))
+[['nuMoM2b', 'nuMoM2b test set (8 US centers)'], ['US', 'United States, all first births (post hoc)']].concat(STS.map(k => [k, NAMES[k] + ' (post hoc)']))
   .forEach(([v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; $('pop').appendChild(o); });
 $('pop').addEventListener('change', changePop); popUI();
 Object.keys(DATA.models).forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = LABELS[k]; $('model').appendChild(o); });
