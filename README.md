@@ -4,7 +4,7 @@
 
 An interactive explorer of the health-economic analysis in *Predicting postpartum readmission from sociodemographic data* (nuMoM2b cohort; manuscript under review at *Machine Learning: Health*).
 
-**Preprint:** [medRxiv 2025.12.16.25342440](https://doi.org/10.1101/2025.12.16.25342440). The link resolves to the latest version; the revised manuscript will be posted there.
+**Preprint:** [medRxiv 2025.12.16.25342440](https://doi.org/10.64898/2025.12.16.25342440). The link resolves to the latest version; the revised manuscript will be posted there.
 
 **Live page:** https://martinfrasch.github.io/postpartum-readmission-economics/
 
